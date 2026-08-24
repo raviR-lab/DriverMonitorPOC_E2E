@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fleet Command Telemetry</title>
+    <link rel="preconnect" href="https://googleapis.com">
+    <link rel="preconnect" href="https://gstatic.com" crossorigin>
+    <link href="https://googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Fira+Code&display=swap" rel="stylesheet">
+    
+    <!-- Forced Global UI Injection Engine -->
+    <style>
+      body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background-color: #060913 !important;
+        background-image: 
+          radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.06) 0, transparent 40%),
+          radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.02) 0, transparent 40%) !important;
+        color: #f8fafc !important;
+        font-family: 'Inter', -apple-system, sans-serif !important;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* 1. App Shell Architecture Split */
+      .app-shell {
+        display: flex !important;
+        min-height: 100vh !important;
+      }
+      .app-shell__main {
+        flex: 1 !important;
+        padding: 24px !important;
+        box-sizing: border-box !important;
+      }
+
+      /* 2. Top Header Navigation */
+      nav, .top-bar {
+        background: rgba(15, 23, 42, 0.6) !important;
+        backdrop-filter: blur(12px) !important;
+        border: 1px solid rgba(255, 255, 255, 0.06) !important;
+        padding: 16px 24px !important;
+        border-radius: 12px !important;
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        margin-bottom: 24px !important;
+      }
+      a {
+        color: #94a3b8 !important;
+        text-decoration: none !important;
+        font-weight: 600 !important;
+        margin-right: 16px !important;
+      }
+      a:hover { color: #3b82f6 !important; }
+
+      /* 3. Summary Metric Layout Cards */
+      .summary-cards, .overview-page > div:nth-child(3) {
+        display: grid !important;
+        grid-template-columns: repeat(4, 1fr) !important;
+        gap: 16px !important;
+        margin: 20px 0 !important;
+      }
+      .summary-card, .overview-page > div:nth-child(3) > div {
+        background: rgba(15, 23, 42, 0.65) !important;
+        border: 1px solid rgba(255, 255, 255, 0.06) !important;
+        padding: 20px !important;
+        border-radius: 12px !important;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.3) !important;
+      }
+      .summary-card__label { font-size: 11px !important; font-weight: 700 !important; color: #64748b !important; letter-spacing: 0.5px !important; }
+      .summary-card__value { font-size: 28px !important; font-weight: 800 !important; margin-top: 4px !important; }
+
+      /* 4. Horizon Scrolling Live Alerts Ribbon */
+      .live-alerts__list, .live-alerts + div, ul {
+        display: flex !important;
+        flex-direction: row !important;
+        gap: 12px !important;
+        overflow-x: auto !important;
+        padding: 8px 0 16px !important;
+        list-style: none !important;
+      }
+      .alert-row, .live-alerts__list button {
+        background: #111827 !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        color: #f8fafc !important;
+        padding: 10px 18px !important;
+        border-radius: 30px !important;
+        white-space: nowrap !important;
+        font-size: 13px !important;
+        cursor: pointer !important;
+        display: inline-flex !important;
+        align-items: center !important;
+      }
+      .alert-row:hover { border-color: #3b82f6 !important; background: rgba(59, 130, 246, 0.1) !important; }
+
+      /* 5. Core Operational Splits (Trip Metrics vs Video Panel) */
+      .overview-page__body, .overview-page > div:last-child {
+        display: grid !important;
+        grid-template-columns: 1fr 1.2fr !important;
+        gap: 24px !important;
+        align-items: start !important;
+      }
+      .alert-detail-panel, div[class*="panel"], div[class*="Detail"] {
+        background: rgba(15, 23, 42, 0.65) !important;
+        border: 1px solid rgba(255, 255, 255, 0.06) !important;
+        padding: 24px !important;
+        border-radius: 16px !important;
+      }
+
+      /* 6. Video Matrix Box */
+      details, .video-placeholder {
+        background: #020617 !important;
+        border: 1px solid rgba(255, 255, 255, 0.04) !important;
+        border-radius: 12px !important;
+        padding: 16px !important;
+      }
+      summary { color: #3b82f6 !important; font-weight: 700 !important; cursor: pointer !important; }
+      select { background: #111827 !important; border: 1px solid rgba(255,255,255,0.08) !important; color: #fff !important; padding: 6px 12px !important; border-radius: 6px !important; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
