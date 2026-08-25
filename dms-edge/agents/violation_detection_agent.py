@@ -72,32 +72,32 @@ def _ordinal(n: int) -> str:
 
 def _build_recommended_action(*, violation_type: str, event_count: int, window_seconds: float | None) -> str:
     """Ported from dms-backend/app/rule_agents/notification_rules.py's
-    build_recommended_action — same templates, minus the waypoint reference
-    (dms-edge's Telematics Agent doesn't carry waypoint/distance data yet; see
-    .claude/skills/dms-edge-dev/SKILL.md "Telematics Simulator")."""
+    build_recommended_action — same templates, minus the waypoint reference.
+    event_count here is the number of events inside the current rule window
+    (passed by _evaluate_windowed), NOT the violation's lifetime total."""
     window_min = round((window_seconds or 0) / 60, 1)
 
     if violation_type == "DROWSINESS_PATTERN":
-        return f"{_ordinal(event_count)} micro-sleep in {window_min} min. Advise driver to pull over safely."
+        return f"{_ordinal(event_count)} micro-sleep in the last {window_min} min. Advise driver to pull over safely."
     if violation_type == "PHONE_USAGE":
         return "Phone usage detected while driving. Advise driver to stop handheld device use immediately."
     if violation_type == "DISTRACTION_PATTERN":
         return (
-            f"{event_count} distraction events in {window_min} min. "
+            f"{event_count} distraction events in the last {window_min} min. "
             "Advise driver to refocus attention on the road."
         )
-    if violation_type == "CONTINUOUS_DRIVE":
-        return "Driver has been driving continuously without a break. Advise scheduling a rest stop."
     if violation_type == "YAWN_PATTERN":
         return (
-            f"{event_count} yawn events in {window_min} min. "
+            f"{event_count} yawn events in the last {window_min} min. "
             "Fatigue indicator — advise the driver to take a break."
         )
     if violation_type == "NO_FACE_PATTERN":
         return (
-            f"{event_count} no-face events in {window_min} min. "
+            f"{event_count} no-face events in the last {window_min} min. "
             "Driver not visible to the camera — verify driver presence immediately."
         )
+    if violation_type == "CONTINUOUS_DRIVE":
+        return "Driver has been driving continuously without a break. Advise scheduling a rest stop."
     return "Monitor driver behaviour."
 
 
@@ -168,6 +168,7 @@ class ViolationDetectionAgent:
             first_ts=window[0].timestamp,
             last_ts=window[-1].timestamp,
             window_seconds=rule["window_seconds"],
+            window_event_count=len(window),
         )
 
     def _evaluate_phone_usage(self, db: Session, local_event: models.Event) -> models.Violation | None:
@@ -218,6 +219,7 @@ class ViolationDetectionAgent:
         first_ts: float,
         last_ts: float,
         window_seconds: float,
+        window_event_count: int | None = None,
     ) -> models.Violation:
         existing = (
             db.query(models.Violation)
@@ -250,7 +252,7 @@ class ViolationDetectionAgent:
         violation.primary_evidence_event_id = local_event.event_id
         violation.recommended_action_text = _build_recommended_action(
             violation_type=violation_type,
-            event_count=violation.event_count,
+            event_count=window_event_count if window_event_count is not None else violation.event_count,
             window_seconds=violation.time_window_seconds,
         )
 

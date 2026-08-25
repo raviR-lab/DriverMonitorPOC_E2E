@@ -98,6 +98,7 @@ def _evaluate_windowed(db: Session, event: models.Event, rule: dict) -> tuple[mo
         first_ts=window[0][0],
         last_ts=window[-1][0],
         window_seconds=rule["window_seconds"],
+        window_event_count=len(window),
     )
 
 
@@ -155,6 +156,7 @@ def _upsert_violation(
     first_ts: float,
     last_ts: float,
     window_seconds: float,
+    window_event_count: int | None = None,
 ) -> tuple[models.Violation, bool]:
     existing = (
         db.query(models.Violation)
@@ -192,9 +194,10 @@ def _upsert_violation(
     violation.driver_id = event.driver_id or violation.driver_id
     violation.recommended_action_text = build_recommended_action(
         violation_type=violation_type,
-        event_count=violation.event_count,
+        event_count=window_event_count if window_event_count is not None else violation.event_count,
         window_seconds=violation.time_window_seconds,
         event=event,
+        window_event_count=window_event_count,
     )
 
     db.add(violation)

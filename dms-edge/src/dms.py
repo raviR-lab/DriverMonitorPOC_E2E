@@ -110,6 +110,15 @@ class DriverMonitoringSystem:
         self.last_yolo_detections: List[dict] = []
         self.last_phone_seen: float = 0.0
         self.last_face_seen: float = 0.0
+        # Episode-edge triggering: one event per sustained episode (eyes-closed, yawn,
+        # gaze-away, no-face), reset when the condition clears — otherwise a single
+        # 30s micro-sleep emits an event every cooldown tick and counts read absurdly.
+        self.episode_fired = {
+            EventType.DROWSINESS: False,
+            EventType.YAWN: False,
+            EventType.DISTRACTION: False,
+            EventType.NO_FACE: False,
+        }
         
         self.ear_window = _Window()
         self.mar_window = _Window()
@@ -273,33 +282,47 @@ class DriverMonitoringSystem:
             self.ear_window.end()
             self.mar_window.end()
             self.gaze_window.end()
-            
-            if self.no_face_window.reached(NO_FACE_CONSEC_SECS) and self._cooldown_ok(EventType.NO_FACE.value, CRITICAL_ALERT_COOLDOWN_SECS):
+
+            if self.no_face_window.reached(NO_FACE_CONSEC_SECS) and not self.episode_fired[EventType.NO_FACE]:
+                self.episode_fired[EventType.NO_FACE] = True
                 ev = make_event(EventType.NO_FACE, metrics={"seconds": round(self.no_face_window.duration(), 2)}, trip_stats=self.trip.snapshot(), frame_index=frame_index)
                 self._emit(ev, admin_mirror=True)
         else:
             self.no_face_window.end()
+            self.episode_fired[EventType.NO_FACE] = False
             ear, mar = self.cached_face_data["ear"], self.cached_face_data["mar"]
             yaw, pitch = self.cached_face_data["yaw"], self.cached_face_data["pitch"]
 
-            if ear < EAR_THRESHOLD: self.ear_window.begin()
-            else: self.ear_window.end()
+            if ear < EAR_THRESHOLD:
+                self.ear_window.begin()
+            else:
+                self.ear_window.end()
+                self.episode_fired[EventType.DROWSINESS] = False
 
-            if self.ear_window.reached(EAR_CONSEC_SECS) and self._cooldown_ok(EventType.DROWSINESS.value, CRITICAL_ALERT_COOLDOWN_SECS):
+            if self.ear_window.reached(EAR_CONSEC_SECS) and not self.episode_fired[EventType.DROWSINESS]:
+                self.episode_fired[EventType.DROWSINESS] = True
                 ev = make_event(EventType.DROWSINESS, metrics={"ear": round(ear, 3), "seconds": round(self.ear_window.duration(), 2)}, trip_stats=self.trip.snapshot(), frame_index=frame_index)
                 self._emit(ev, admin_mirror=True)
 
-            if mar > MAR_THRESHOLD: self.mar_window.begin()
-            else: self.mar_window.end()
+            if mar > MAR_THRESHOLD:
+                self.mar_window.begin()
+            else:
+                self.mar_window.end()
+                self.episode_fired[EventType.YAWN] = False
 
-            if self.mar_window.reached(MAR_CONSEC_SECS) and self._cooldown_ok(EventType.YAWN.value, ALERT_COOLDOWN_SECS):
+            if self.mar_window.reached(MAR_CONSEC_SECS) and not self.episode_fired[EventType.YAWN]:
+                self.episode_fired[EventType.YAWN] = True
                 ev = make_event(EventType.YAWN, metrics={"mar": round(mar, 3), "seconds": round(self.mar_window.duration(), 2)}, trip_stats=self.trip.snapshot(), frame_index=frame_index)
                 self._emit(ev)
 
-            if abs(yaw) > HEAD_YAW_THRESHOLD or abs(pitch) > HEAD_PITCH_THRESHOLD: self.gaze_window.begin()
-            else: self.gaze_window.end()
+            if abs(yaw) > HEAD_YAW_THRESHOLD or abs(pitch) > HEAD_PITCH_THRESHOLD:
+                self.gaze_window.begin()
+            else:
+                self.gaze_window.end()
+                self.episode_fired[EventType.DISTRACTION] = False
 
-            if self.gaze_window.reached(GAZE_AWAY_CONSEC_SECS) and self._cooldown_ok(EventType.DISTRACTION.value, ALERT_COOLDOWN_SECS):
+            if self.gaze_window.reached(GAZE_AWAY_CONSEC_SECS) and not self.episode_fired[EventType.DISTRACTION]:
+                self.episode_fired[EventType.DISTRACTION] = True
                 ev = make_event(EventType.DISTRACTION, metrics={"yaw": round(yaw, 1), "pitch": round(pitch, 1), "seconds": round(self.gaze_window.duration(), 2)}, trip_stats=self.trip.snapshot(), frame_index=frame_index)
                 self._emit(ev, admin_mirror=True)
 

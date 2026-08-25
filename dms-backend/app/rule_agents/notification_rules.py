@@ -17,7 +17,10 @@ def build_recommended_action(
     event_count: int,
     window_seconds: float | None,
     event: models.Event,
+    window_event_count: int | None = None,
 ) -> str:
+    # window_event_count = events inside the current rule window (truthful for the
+    # "in X min" phrasing); event_count is the violation's lifetime total.
     window_min = round((window_seconds or 0) / 60, 1)
     waypoint = event.waypoint_name
     distance = event.distance_to_waypoint_km
