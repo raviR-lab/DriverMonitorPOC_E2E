@@ -11,7 +11,7 @@ import threading
 from src.config import (
     DISPLAY_WIDTH, DISPLAY_HEIGHT, OUTPUT_DIR,
     LOG_DIR, YOLO_FRAME_SKIP, UI_HOST, UI_PORT,
-    EDGE_VEHICLE_REGISTRATION, TELEMATICS_SOURCE,
+    EDGE_VEHICLE_REGISTRATION, TELEMATICS_SOURCE, PROCESS_FPS_CAP,
 )
 from src.ui_server import sink, start_server, update_latest_frame
 from src.vehicle_config import load_vehicle_config
@@ -110,7 +110,9 @@ def main():
         sys.exit(1)
 
     fps_in = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    print(f"Input FPS: {fps_in:.1f}")
+    fps_target = min(fps_in, PROCESS_FPS_CAP) if fps_in > 0 else PROCESS_FPS_CAP
+    target_dt = 1.0 / fps_target if fps_target > 0 else 0.0
+    print(f"Input FPS: {fps_in:.1f} (processing paced to {fps_target:.1f} FPS)")
 
     out = None
     if args.save:
@@ -165,6 +167,13 @@ def main():
                         break
                 except Exception:
                     pass
+
+            # Pace processing to the target FPS — saves CPU and keeps the
+            # time-based detection windows true to wall-clock time.
+            if target_dt > 0:
+                delay = target_dt - (time.time() - now)
+                if delay > 0:
+                    time.sleep(delay)
     finally:
         cap.release()
         if out:

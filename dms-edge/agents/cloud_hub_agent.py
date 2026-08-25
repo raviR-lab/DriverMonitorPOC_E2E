@@ -197,7 +197,7 @@ class CloudHubAgent:
         )
 
     def _push_evidence(self, event_id: str, frame: np.ndarray) -> None:
-        ok, buf = cv2.imencode(".jpg", frame)
+        ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
         if not ok:
             print(f"[{self.name}] failed to encode evidence frame for {event_id}")
             return

@@ -4,6 +4,7 @@ Edge AI Driver Monitoring System - Renesas R-Car optimized (Zero-Copy Pipeline).
 from __future__ import annotations
 import cv2
 import numpy as np
+import os
 import time
 import threading
 from collections import deque
@@ -100,8 +101,15 @@ class DriverMonitoringSystem:
         )
 
         self.yolo = None
+        try:
+            if os.path.exists(YOLO_MODEL_PATH):
+                self.yolo = YOLO(YOLO_MODEL_PATH)
+        except Exception:
+            self.yolo = None  # phone detection disabled if weights unavailable
         self.yolo_frame_counter = 0
         self.last_yolo_detections: List[dict] = []
+        self.last_phone_seen: float = 0.0
+        self.last_face_seen: float = 0.0
         
         self.ear_window = _Window()
         self.mar_window = _Window()
@@ -197,21 +205,24 @@ class DriverMonitoringSystem:
             self.last_admin_alert[event.event_type.value] = time.time()
 
     def process_frame(self, frame: np.ndarray, frame_index: int = 0, frame_dt: Optional[float] = None) -> np.ndarray:
-        # ZERO-COPY PIPELINE: We do exactly 1 resize (to 640x480), and we draw directly on it. No frame.copy().
-        out = cv2.resize(frame, (640, 480), interpolation=cv2.INTER_NEAREST)
+        # Single resize to 640x480; INTER_LINEAR keeps landmark quality up vs NEAREST (negligible cost).
+        out = cv2.resize(frame, (640, 480), interpolation=cv2.INTER_LINEAR)
         h, w = out.shape[:2]
 
-        # 2) MediaPipe Face Analysis (Run every 3rd frame)
-        run_mp = (frame_index % 3 == 0)
+        # 2) MediaPipe Face Analysis (every 2nd frame — better tracking through motion)
+        run_mp = (frame_index % 2 == 0)
 
         if run_mp:
-            # We already have a fast 640x480 frame, so pass it directly to MediaPipe (no 3rd resize needed!)
             rgb = cv2.cvtColor(out, cv2.COLOR_BGR2RGB)
             res = self.face_mesh.process(rgb)
 
             if not res.multi_face_landmarks:
-                self.cached_face_data = None
+                # Grace period: reuse the last known face briefly before declaring NO_FACE,
+                # so a single blurry/motion frame doesn't flicker the HUD or start the window.
+                if self.cached_face_data is None or (time.time() - self.last_face_seen) > FACE_GRACE_SECS:
+                    self.cached_face_data = None
             else:
+                self.last_face_seen = time.time()
                 face = res.multi_face_landmarks[0]
                 landmarks = np.array([(int(lm.x * w), int(lm.y * h)) for lm in face.landmark])
 
@@ -226,6 +237,34 @@ class DriverMonitoringSystem:
                 sp_avg = np.mean([p[1] for p in self.pose_buffer]) if self.pose_buffer else 0.0
 
                 self.cached_face_data = {"ear": ear, "mar": mar, "yaw": sy_avg, "pitch": sp_avg, "landmarks": landmarks}
+
+        # 3) YOLO phone detection (every YOLO_FRAME_SKIP frames at YOLO_INPUT_SIZE)
+        if self.yolo is not None:
+            self.yolo_frame_counter += 1
+            if self.yolo_frame_counter % YOLO_FRAME_SKIP == 0:
+                small = cv2.resize(out, (YOLO_INPUT_SIZE, YOLO_INPUT_SIZE), interpolation=cv2.INTER_LINEAR)
+                results = self.yolo.predict(
+                    small, conf=YOLO_CONFIDENCE, classes=list(YOLO_TARGET_CLASSES.keys()),
+                    imgsz=YOLO_INPUT_SIZE, verbose=False,
+                )
+                sx, sy = w / YOLO_INPUT_SIZE, h / YOLO_INPUT_SIZE
+                self.last_yolo_detections = []
+                for r in results:
+                    for box in getattr(r, "boxes", []):
+                        cls, conf = int(box.cls[0]), float(box.conf[0])
+                        if cls in YOLO_TARGET_CLASSES and conf >= YOLO_CONFIDENCE:
+                            bx1, by1, bx2, by2 = box.xyxy[0].tolist()
+                            self.last_yolo_detections.append({
+                                "box": (int(bx1 * sx), int(by1 * sy), int(bx2 * sx), int(by2 * sy)),
+                                "conf": conf,
+                            })
+                if self.last_yolo_detections:
+                    self.last_phone_seen = time.time()
+                    if self._cooldown_ok(EventType.PHONE_USAGE.value, CRITICAL_ALERT_COOLDOWN_SECS):
+                        conf = max(d["conf"] for d in self.last_yolo_detections)
+                        ev = make_event(EventType.PHONE_USAGE, metrics={"confidence": round(conf, 3)},
+                                        trip_stats=self.trip.snapshot(), frame_index=frame_index)
+                        self._emit(ev, admin_mirror=True)
 
         # Apply logic using cached data
         if self.cached_face_data is None:
@@ -288,6 +327,8 @@ class DriverMonitoringSystem:
             active_warnings.append(("YAWNING", Severity.LOW))
         if self.gaze_window.active:
             active_warnings.append(("DISTRACTION - LOOKING AWAY", Severity.MEDIUM))
+        if (time.time() - self.last_phone_seen) < 2.0:
+            active_warnings.append(("PHONE USAGE - HANDHELD DEVICE", Severity.HIGH))
 
         if active_warnings:
             has_critical = any(sev == Severity.CRITICAL for _, sev in active_warnings)
@@ -303,6 +344,13 @@ class DriverMonitoringSystem:
             self._draw_landmarks(out, self.cached_face_data["landmarks"],
                                  self.ear_window.active, self.mar_window.active)
 
+        # Draw phone detections (orange)
+        for d in self.last_yolo_detections:
+            bx1, by1, bx2, by2 = d["box"]
+            cv2.rectangle(out, (bx1, by1), (bx2, by2), (0, 128, 255), 2)
+            cv2.putText(out, f"PHONE {d['conf']:.2f}", (bx1, max(12, by1 - 6)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 128, 255), 2)
+
         # Draw fast HUD — all values in yellow on a dark plate for readability
         face_ok = self.cached_face_data is not None
         YELLOW = (0, 255, 255)
@@ -313,12 +361,20 @@ class DriverMonitoringSystem:
         cv2.putText(out, f"Yaw: {yaw:+.1f}", (12, 170), cv2.FONT_HERSHEY_SIMPLEX, 0.7, YELLOW, 2)
         cv2.putText(out, f"Pitch: {pitch:+.1f}", (160, 170), cv2.FONT_HERSHEY_SIMPLEX, 0.7, YELLOW, 2)
         cv2.putText(out, f"Frame: {frame_index}", (10, h - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (180, 180, 180), 1)
-        cv2.putText(out,
-                    f"WARN IF  EAR<{EAR_THRESHOLD:.2f}  MAR>{MAR_THRESHOLD:.2f}",
-                    (w - 330, h - 30), cv2.FONT_HERSHEY_SIMPLEX, 0.45, YELLOW, 1)
-        cv2.putText(out,
-                    f"|YAW|>{HEAD_YAW_THRESHOLD:.0f}\u00b0  |PITCH|>{HEAD_PITCH_THRESHOLD:.0f}\u00b0",
-                    (w - 330, h - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.45, YELLOW, 1)
+
+        # Thresholds panel — boxed, bottom-right corner
+        panel_w, panel_h = 90, 114
+        px, py = w - panel_w - 10, h - panel_h - 10
+        cv2.rectangle(out, (px, py), (px + panel_w, py + panel_h), (0, 0, 0), -1)
+        cv2.rectangle(out, (px, py), (px + panel_w, py + panel_h), (0, 255, 255), 1)
+        cv2.putText(out, "WARN IF:", (px + 12, py + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.5, YELLOW, 1)
+        for i, row in enumerate([
+            f"EAR < {EAR_THRESHOLD:.2f}",
+            f"MAR > {MAR_THRESHOLD:.2f}",
+            f"|YAW| > {HEAD_YAW_THRESHOLD:.0f}\u00b0",
+            f"|PITCH| > {HEAD_PITCH_THRESHOLD:.0f}\u00b0",
+        ]):
+            cv2.putText(out, row, (px + 12, py + 42 + i * 18), cv2.FONT_HERSHEY_SIMPLEX, 0.42, YELLOW, 1)
 
         return out
 

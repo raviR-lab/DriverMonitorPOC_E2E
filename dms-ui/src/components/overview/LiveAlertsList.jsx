@@ -1,6 +1,15 @@
+import { useEffect, useRef } from 'react';
 import { severityColors, violationMeta } from '../../utils/severity';
 
 function AlertRow({ alert, selected, onSelect }) {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (selected && ref.current) {
+      ref.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [selected]);
+
   const meta = violationMeta(alert.violation_type);
   const isResolved = alert.status !== 'ACTIVE';
   const colors = severityColors(alert.severity);
@@ -18,6 +27,7 @@ function AlertRow({ alert, selected, onSelect }) {
   return (
     <button
       type="button"
+      ref={ref}
       className={`alert-row${selected ? ' alert-row--selected' : ''}${isResolved ? ' alert-row--resolved' : ''}${attention && !isResolved ? ' alert-row--critical' : ''}`}
       style={style}
       onClick={() => onSelect(alert.id)}

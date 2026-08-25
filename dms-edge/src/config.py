@@ -37,6 +37,8 @@ PROCESS_HEIGHT = 360
 YOLO_INPUT_SIZE = 320
 YOLO_FRAME_SKIP = 3
 INFER_EVERY_N_FRAMES = 1
+PROCESS_FPS_CAP = float(os.environ.get("PROCESS_FPS_CAP", "30"))  # pace loop to <= this FPS: saves CPU, keeps time windows true to wall clock
+FACE_GRACE_SECS = 0.4  # reuse last known face data this long on a missed detection (prevents flicker)
 
 # ──────────────────────────────────────────────
 # Face Analysis — Drowsiness (Eye Aspect Ratio)
