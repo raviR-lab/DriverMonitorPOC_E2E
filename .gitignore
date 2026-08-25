@@ -251,3 +251,9 @@ demo/backend.log
 demo/backend.err.log
 demo/ui.log
 demo/ui.err.log
+
+# SQLite WAL sidecars (live runtime files)
+dms-backend/storage/dms.db-shm
+dms-backend/storage/dms.db-wal
+dms-edge/storage/local.db-shm
+dms-edge/storage/local.db-wal
