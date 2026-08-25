@@ -4,7 +4,9 @@
 # Stop with: ./stop_demo.sh
 cd "$(dirname "$0")"
 
-VIDEO="${1:-$HOME/Downloads/dataset.mp4}"
+VIDEO="${1:-dms-edge/videos/dataset.mp4}"
+# absolutize — the edge loop cd's into dms-edge before opening the video
+VIDEO="$(cd "$(dirname "$VIDEO")" && pwd)/$(basename "$VIDEO")"
 
 # 0) dependency guards — point to README setup if missing
 [ -d dms-backend/.venv ] || { echo "ERROR: dms-backend/.venv missing — see README 'Quick demo' one-time setup"; exit 1; }

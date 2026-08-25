@@ -5,7 +5,7 @@
 # Stop with: pkill -f run_demo_loop.sh
 cd "$(dirname "$0")"
 
-VIDEO_PATH="${1:-$HOME/Downloads/dataset.mp4}"
+VIDEO_PATH="${1:-videos/dataset.mp4}"
 
 while true; do
   echo "[demo-loop] starting edge run at $(date) (video: $VIDEO_PATH)"
