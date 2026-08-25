@@ -30,7 +30,14 @@ cd ../dms-ui && npm install
 cd ../dms-edge && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
-Start (three terminals, or nohup in background):
+Start (one command — takes an optional video path, defaults to `~/Downloads/dataset.mp4`):
+
+```bash
+./start_demo.sh                # or: ./start_demo.sh /path/to/driver-video.mp4
+```
+
+<details>
+<summary>Manual start (three terminals)</summary>
 
 ```bash
 # 1) Fleet backend  ->  http://localhost:8000/docs
@@ -55,6 +62,7 @@ Stop everything:
 ```
 
 (or manually: `pkill -f run_demo_loop.sh; pkill -f "main.py --video"; pkill -f "uvicorn app.main"; pkill -f vite`)
+</details>
 
 **Two-machine demo (Renesas board + admin laptop):** everything is HTTP/WebSocket — set
 `BACKEND_URL=http://<laptop-ip>:8000` on the board's edge process, and on the laptop create
