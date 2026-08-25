@@ -989,6 +989,20 @@ body {
   animation: criticalRowPulse 2s ease-in-out infinite;
 }
 
+/* Selection must win over the critical styling — combined rule keeps specificity above both */
+.alert-row--selected.alert-row--critical {
+  background: rgba(59,130,246,0.24) !important;
+  border-color: rgba(59,130,246,0.8) !important;
+  border-left-color: #3b82f6 !important;
+  box-shadow: 0 0 0 1.5px rgba(59,130,246,0.8), 0 0 22px rgba(59,130,246,0.35);
+  animation: none;
+}
+
+.alert-row--selected.alert-row--critical .alert-row__title--critical {
+  color: #dbeafe !important;
+  text-shadow: 0 0 8px rgba(59,130,246,0.5);
+}
+
 .alert-row--critical .alert-row__title--critical {
   color: #fecaca !important;
   font-weight: 700;

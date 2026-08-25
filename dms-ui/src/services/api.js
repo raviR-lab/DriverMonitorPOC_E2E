@@ -25,8 +25,8 @@ export function getAlerts(status = 'active') {
   return request(`/api/alerts?status=${encodeURIComponent(status)}`);
 }
 
-export function getAlertDetail(id) {
-  return request(`/api/alerts/${encodeURIComponent(id)}`);
+export function getAlertDetail(id, options = {}) {
+  return request(`/api/alerts/${encodeURIComponent(id)}`, options);
 }
 
 export function acknowledgeAlert(id, acknowledgedBy = 'dispatcher') {

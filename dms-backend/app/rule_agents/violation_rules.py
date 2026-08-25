@@ -179,9 +179,11 @@ def _upsert_violation(
         first_event_timestamp=first_ts,
     )
 
-    merged_ids = list(dict.fromkeys((violation.trigger_event_ids_json or []) + trigger_event_ids))
-    violation.trigger_event_ids_json = merged_ids
-    violation.event_count = len(merged_ids)
+    existing_ids = violation.trigger_event_ids_json or []
+    new_ids = [eid for eid in trigger_event_ids if eid not in existing_ids]
+    # Cap stored ids (keep last 50) — event_count carries the true growing total.
+    violation.trigger_event_ids_json = (existing_ids + new_ids)[-50:]
+    violation.event_count = (violation.event_count or 0) + len(new_ids)
     violation.first_event_timestamp = min(violation.first_event_timestamp or first_ts, first_ts)
     violation.last_event_timestamp = last_ts
     violation.time_window_seconds = window_seconds

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import config, schemas
@@ -144,6 +145,15 @@ def serialize_alert_detail(db: Session, violation: models.Violation) -> dict:
 @router.get("/vehicles")
 def list_vehicles(db: Session = Depends(get_db)):
     vehicles = db.query(models.Vehicle).all()
+    last_seen = {
+        row[0]: row[1]
+        for row in (
+            db.query(models.Event.vehicle_id, func.max(models.Event.timestamp))
+            .filter(models.Event.vehicle_id.isnot(None))
+            .group_by(models.Event.vehicle_id)
+            .all()
+        )
+    }
     return [
         {
             "id": v.id,
@@ -151,6 +161,7 @@ def list_vehicles(db: Session = Depends(get_db)):
             "vehicle_type": v.vehicle_type,
             "region": v.region,
             "edge_device_status": v.edge_device_status,
+            "last_event_timestamp": last_seen.get(v.id),
         }
         for v in vehicles
     ]

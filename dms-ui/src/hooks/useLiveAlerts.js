@@ -15,6 +15,8 @@ function toSummaryShape(detail) {
   return summary;
 }
 
+const DETAIL_REFETCH_MIN_MS = 2500;
+
 export function useLiveAlerts() {
   const [alerts, setAlerts] = useState([]);
   const [vehicles, setVehicles] = useState([]);
@@ -26,17 +28,32 @@ export function useLiveAlerts() {
 
   const selectedAlertIdRef = useRef(selectedAlertId);
   selectedAlertIdRef.current = selectedAlertId;
+  const alertsRef = useRef([]);
+  alertsRef.current = alerts;
+  const detailAbortRef = useRef(null);
+  const lastDetailFetchRef = useRef({ id: null, ts: 0 });
 
-  const refreshDetail = useCallback(async (id) => {
+  const refreshDetail = useCallback(async (id, { force = false } = {}) => {
     if (!id) return;
+    const now = Date.now();
+    // Debounce: WS updates for the selected alert fire several times a second —
+    // don't let them crowd out click-driven fetches.
+    if (!force && lastDetailFetchRef.current.id === id && now - lastDetailFetchRef.current.ts < DETAIL_REFETCH_MIN_MS) {
+      return;
+    }
+    lastDetailFetchRef.current = { id, ts: now };
+    if (detailAbortRef.current) detailAbortRef.current.abort();
+    const controller = new AbortController();
+    detailAbortRef.current = controller;
     setDetailLoading(true);
     try {
-      const detail = await getAlertDetail(id);
+      const detail = await getAlertDetail(id, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       setAlertDetail(detail);
     } catch (err) {
-      console.error('Failed to load alert detail', err);
+      if (err?.name !== 'AbortError') console.error('Failed to load alert detail', err);
     } finally {
-      setDetailLoading(false);
+      if (!controller.signal.aborted) setDetailLoading(false);
     }
   }, []);
 
@@ -75,11 +92,30 @@ export function useLiveAlerts() {
   }, [refreshDetail]);
 
   useEffect(() => {
-    if (selectedAlertId) refreshDetail(selectedAlertId);
+    // force: a click must always fetch — the WS debounce may have fetched this id
+    // moments earlier, and skipping would leave the empty placeholder on screen.
+    if (selectedAlertId) refreshDetail(selectedAlertId, { force: true });
     else setAlertDetail(null);
   }, [selectedAlertId, refreshDetail]);
 
-  const selectAlert = useCallback((id) => setSelectedAlertId(id), []);
+  const selectAlert = useCallback((id) => {
+    setSelectedAlertId(id);
+    // Instant feedback: paint the row's summary into the detail panel right away;
+    // the full detail (trip/evidence/location) fills in when the fetch lands.
+    const summary = alertsRef.current.find((a) => a.id === id);
+    if (summary) {
+      setAlertDetail((cur) => (cur && cur.id === id && !cur._pending ? cur : {
+        ...summary,
+        _pending: true,
+        trip_details: {},
+        evidence: {},
+        location: {},
+        vehicle_details: {},
+        in_cabin_response: {},
+        recommended_action: {},
+      }));
+    }
+  }, []);
 
   const acknowledge = useCallback(async (id) => {
     const updated = await acknowledgeAlert(id);
@@ -105,7 +141,11 @@ export function useLiveAlerts() {
     alerts,
     vehicles,
     summary: {
-      vehiclesActive: vehicles.length,
+      // "Active" = vehicle data received within the last 2 minutes. Recomputed on every
+      // WS tick (lastUpdatedAt) so the count drops when an edge goes dark.
+      vehiclesActive: vehicles.filter(
+        (v) => v.last_event_timestamp && Date.now() / 1000 - v.last_event_timestamp < 120
+      ).length,
       criticalAlerts: activeAlerts.filter((a) => a.severity === 'CRITICAL').length,
       unacknowledged: activeAlerts.length,
       avgResponseTimeSeconds,
